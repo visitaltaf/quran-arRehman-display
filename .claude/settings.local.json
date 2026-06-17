@@ -1,0 +1,36 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c \"import whisper; print\\('whisper ok'\\)\")",
+      "Bash(npm --version)",
+      "Bash(brew install *)",
+      "Bash(pip3 install *)",
+      "Bash(wait)",
+      "Bash(npm create *)",
+      "Bash(npm install *)",
+      "Bash(python3 server.py)",
+      "Bash(echo \"Backend PID: $!\")",
+      "Bash(npm run *)",
+      "Bash(echo \"Frontend PID: $!\")",
+      "Bash(curl -s http://localhost:5173)",
+      "Bash(curl -s http://localhost:5001/upload)",
+      "mcp__Claude_Preview__preview_start",
+      "Bash(pkill -f \"python3 server.py\")",
+      "Bash(echo \"Backend restarted PID: $!\")",
+      "Bash(ffmpeg -filters)",
+      "Bash(ffmpeg -buildconf)",
+      "Bash(brew info *)",
+      "Bash(/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -filters)",
+      "Bash(/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -encoders)",
+      "Bash(time /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg -y -i /Users/altafhussain/Documents/altafclaude/videoeditor/backend/uploads/11150d1b-5a0d-4e5c-9332-cd50edfc54d4.mov -map 0:v:0 -map 0:a:0 -vf 'ass=filename='\\\\''/Users/altafhussain/Documents/altafclaude/videoeditor/backend/outputs/sub.ass'\\\\''' -c:v h264_videotoolbox -b:v 4M -allow_sw 1 -c:a copy /tmp/timing_test.mp4)",
+      "Bash(cat /tmp/backend.log | tail -30)",
+      "Bash(pdftotext /Users/altafhussain/Downloads/ar_rahman_aks_www.alkalam.pk.pdf -)",
+      "Bash(pdftotext -layout /Users/altafhussain/Downloads/ar_rahman_aks_www.alkalam.pk.pdf -)",
+      "Bash(grep -v \"^$\")",
+      "WebFetch(domain:www.islamicity.org)",
+      "Bash(open -a \"Cursor\" /Users/altafhussain/Documents/altafclaude/videoeditor/frontend/public/quran-display.html)",
+      "Bash(open -a \"Visual Studio Code\" /Users/altafhussain/Documents/altafclaude/videoeditor/frontend/public/quran-display.html)",
+      "Bash(open /Users/altafhussain/Documents/altafclaude/videoeditor/frontend/public/quran-display.html)"
+    ]
+  }
+}

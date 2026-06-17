@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Surah Ar-Rahman Display</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #00FF00;
+      min-height: 100vh;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      font-family: 'Scheherazade New', serif;
+      overflow: hidden;
+    }
+    #controls { display: none; }
+    #progressWrap { display: none; }
+
+    /* Mic indicator — tiny dot bottom-right, only visible when listening */
+    #micDot {
+      position: fixed; bottom: 18px; right: 18px; width: 10px; height: 10px;
+      border-radius: 50%; background: #dc2626; display: none; z-index: 200;
+      animation: pulse 1.4s infinite;
+    }
+    #micDot.on { display: block; }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(220,38,38,.5); }
+      50%      { box-shadow: 0 0 0 8px rgba(220,38,38,0); }
+    }
+
+    /* Shortcut hint — fades in on load, fades out after 4 s */
+    #hint {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      font-family: system-ui,sans-serif; font-size: 11px; color: rgba(0,0,0,.45);
+      white-space: nowrap; pointer-events: none; z-index: 200;
+      transition: opacity 1s ease;
+    }
+    #stage {
+      position: fixed; bottom: 80px; left: 0; right: 0;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 0 40px;
+    }
+    .ayah-block {
+      width: 100%; max-width: 1020px; text-align: center;
+      animation: appear .25s ease;
+    }
+    @keyframes appear {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .ayah-text { color: #f5e6c8; line-height: 1.9; font-size: clamp(32px, 5.5vw, 68px); }
+    .ayah-num  { display: block; color: #7dd3fc; font-size: 13px; font-family: system-ui,sans-serif; direction: ltr; margin-top: 10px; opacity: .8; }
+    #bottomBar { display: none; }
+    #permModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.75); align-items:center; justify-content:center; z-index:999; }
+    #permModal.show { display:flex; }
+    .modal-box { background:#1a1a2e; color:#fff; padding:32px 40px; border-radius:16px; max-width:400px; text-align:center; line-height:1.6; direction:ltr; }
+    .modal-box h2 { color:#7dd3fc; margin:12px 0 10px; }
+    .modal-box p  { color:#ccc; margin-bottom:20px; font-size:15px; }
+    .modal-box a  { display:inline-block; background:#3a86ff; color:#fff; padding:10px 24px; border-radius:8px; text-decoration:none; font-weight:700; }
+    .modal-box button { margin-top:14px; background:none; border:1px solid #555; color:#aaa; padding:6px 16px; border-radius:6px; cursor:pointer; font-size:13px; display:block; width:100%; }
+    #doneOverlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); align-items:center; justify-content:center; z-index:300; }
+    #doneOverlay.show { display:flex; }
+    #doneBox { background:rgba(0,0,0,.9); color:#f5e6c8; padding:36px 52px; border-radius:20px; text-align:center; font-size:30px; font-family:'Scheherazade New',serif; }
+    #doneBox small { display:block; color:#86efac; font-family:system-ui,sans-serif; font-size:14px; margin-top:10px; direction:ltr; }
+    #doneBox button { margin-top:18px; background:#0f172a; color:#fff; border:none; padding:10px 28px; border-radius:8px; font-size:14px; cursor:pointer; font-family:system-ui,sans-serif; }
+  </style>
+</head>
+<body>
+
+<div id="controls"></div>
+<div id="progressWrap" style="display:none">
+  Ayah <span id="progressNum">1</span> / <span id="progressTotal">79</span>
+</div>
+<div id="micDot"></div>
+<div id="hint">L = listen &nbsp;·&nbsp; Space/→ = next &nbsp;·&nbsp; ← = prev &nbsp;·&nbsp; 0-9 = jump &nbsp;·&nbsp; R = reset</div>
+
+<div id="jumpBox" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  background:rgba(0,0,0,.88);border-radius:14px;padding:24px 32px;z-index:500;text-align:center;
+  font-family:system-ui,sans-serif;color:#fff;direction:ltr;">
+  <div style="font-size:13px;color:#999;margin-bottom:8px;">Jump to ayah (1–78, 0 = Bismillah)</div>
+  <div id="jumpDisplay" style="font-size:42px;font-weight:700;min-width:80px;letter-spacing:3px;">_</div>
+  <div style="font-size:11px;color:#666;margin-top:8px;">Enter to jump &nbsp;·&nbsp; Esc to cancel</div>
+</div>
+
+<div id="stage"></div>
+
+<div id="bottomBar">
+  <span class="lbl">Heard:</span>
+  <div id="heardText"></div>
+  <div id="matchScore"></div>
+</div>
+
+<div id="permModal">
+  <div class="modal-box">
+    <div style="font-size:38px">&#127908;</div>
+    <h2>Microphone Access</h2>
+    <p>Open this page directly in Chrome and allow microphone when prompted.</p>
+    <a href="http://localhost:5173/quran-display.html" target="_blank">Open in Chrome</a>
+    <button onclick="document.getElementById('permModal').classList.remove('show')">Dismiss</button>
+  </div>
+</div>
+
+<div id="doneOverlay">
+  <div id="doneBox">
+    &#1578;&#1614;&#1576;&#1614;&#1575;&#1585;&#1614;&#1603;&#1614; &#1575;&#1587;&#1618;&#1605;&#1615; &#1585;&#1614;&#1576;&#1616;&#1617;&#1603;&#1614;
+    <small>Surah Ar-Rahman complete &#10003;</small>
+    <br><button onclick="resetAll()">Start Again</button>
+  </div>
+</div>
+
+<script>
+// ── Embedded Surah Ar-Rahman text (user-provided) ────────────────────────────
+var RAW_SURAH = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَـٰنِ ٱلرَّحِيمِ\nٱلرَّحۡمَـٰنُ (⁯۱⁯)⁯ عَلَّمَ ٱلۡقُرۡءَانَ (⁯۲⁯)⁯ خَلَقَ ٱلۡإِنسَـٰنَ (⁯۳⁯)⁯ عَلَّمَهُ ٱلۡبَيَانَ (⁯۴⁯)⁯ ٱلشَّمۡسُ وَٱلۡقَمَرُ بِحُسۡبَانٍ۬ (⁯۵⁯)⁯ وَٱلنَّجۡمُ وَٱلشَّجَرُ يَسۡجُدَانِ (⁯۶⁯)⁯ وَٱلسَّمَآءَ رَفَعَهَا وَوَضَعَ ٱلۡمِيزَانَ (⁯۷⁯)⁯ أَلَّا تَطۡغَوۡاْ فِى ٱلۡمِيزَانِ (⁯۸⁯)⁯ وَأَقِيمُواْ ٱلۡوَزۡنَ بِٱلۡقِسۡطِ وَلَا تُخۡسِرُواْ ٱلۡمِيزَانَ (⁯۹⁯)⁯ وَٱلۡأَرۡضَ وَضَعَهَا لِلۡأَنَامِ (⁯۱۰⁯)⁯ فِيہَا فَـٰكِهَةٌ۬ وَٱلنَّخۡلُ ذَاتُ ٱلۡأَكۡمَامِ (⁯۱۱⁯)⁯ وَٱلۡحَبُّ ذُو ٱلۡعَصۡفِ وَٱلرَّيۡحَانُ (⁯۱۲⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۱۳⁯)⁯ خَلَقَ ٱلۡإِنسَـٰنَ مِن صَلۡصَـٰلٍ۬ كَٱلۡفَخَّارِ (⁯۱۴⁯)⁯ وَخَلَقَ ٱلۡجَآنَّ مِن مَّارِجٍ۬ مِّن نَّارٍ۬ (⁯۱۵⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۱۶⁯)⁯ رَبُّ ٱلۡمَشۡرِقَيۡنِ وَرَبُّ ٱلۡمَغۡرِبَيۡنِ (⁯۱۷⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۱۸⁯)⁯ مَرَجَ ٱلۡبَحۡرَيۡنِ يَلۡتَقِيَانِ (⁯۱۹⁯)⁯ بَيۡنَہُمَا بَرۡزَخٌ۬ لَّا يَبۡغِيَانِ (⁯۲۰⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۲۱⁯)⁯ يَخۡرُجُ مِنۡہُمَا ٱللُّؤۡلُؤُ وَٱلۡمَرۡجَانُ (⁯۲۲⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۲۳⁯)⁯ وَلَهُ ٱلۡجَوَارِ ٱلۡمُنشَـَٔاتُ فِى ٱلۡبَحۡرِ كَٱلۡأَعۡلَـٰمِ (⁯۲۴⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۲۵⁯)⁯ كُلُّ مَنۡ عَلَيۡہَا فَانٍ۬ (⁯۲۶⁯)⁯ وَيَبۡقَىٰ وَجۡهُ رَبِّكَ ذُو ٱلۡجَلَـٰلِ وَٱلۡإِكۡرَامِ (⁯۲۷⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۲۸⁯)⁯ يَسۡــٴَـلُهُ مَن فِى ٱلسَّمَـٰوَٲتِ وَٱلۡأَرۡضِ كُلَّ يَوۡمٍ هُوَ فِى شَأۡنٍ۬ (⁯۲۹⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۳۰⁯)⁯ سَنَفۡرُغُ لَكُمۡ أَيُّهَ ٱلثَّقَلَانِ (⁯۳۱⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۳۲⁯)⁯ يَـٰمَعۡشَرَ ٱلۡجِنِّ وَٱلۡإِنسِ إِنِ ٱسۡتَطَعۡتُمۡ أَن تَنفُذُواْ مِنۡ أَقۡطَارِ ٱلسَّمَـٰوَٲتِ وَٱلۡأَرۡضِ فَٱنفُذُواْ لَا تَنفُذُونَ إِلَّا بِسُلۡطَـٰنٍ۬ (⁯۳۳⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۳۴⁯)⁯ يُرۡسَلُ عَلَيۡكُمَا شُوَاظٌ۬ مِّن نَّارٍ۬ وَنُحَاسٌ۬ فَلَا تَنتَصِرَانِ (⁯۳۵⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۳۶⁯)⁯ فَإِذَا ٱنشَقَّتِ ٱلسَّمَآءُ فَكَانَتۡ وَرۡدَةً۬ كَٱلدِّهَانِ (⁯۳۷⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۳۸⁯)⁯ فَيَوۡمَٮِٕذٍ۬ لَّا يُسۡـٴَـلُ عَن ذَنۢبِهِۦۤ إِنسٌ۬ وَلَا جَآنٌّ۬ (⁯۳۹⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّڪُمَا تُكَذِّبَانِ (⁯۴۰⁯)⁯ يُعۡرَفُ ٱلۡمُجۡرِمُونَ بِسِيمَـٰهُمۡ فَيُؤۡخَذُ بِٱلنَّوَٲصِى وَٱلۡأَقۡدَامِ (⁯۴۱⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۴۲⁯)⁯ هَـٰذِهِۦ جَهَنَّمُ ٱلَّتِى يُكَذِّبُ بِہَا ٱلۡمُجۡرِمُونَ (⁯۴۳⁯)⁯ يَطُوفُونَ بَيۡنَہَا وَبَيۡنَ حَمِيمٍ ءَانٍ۬ (⁯۴۴⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۴۵⁯)⁯ وَلِمَنۡ خَافَ مَقَامَ رَبِّهِۦ جَنَّتَانِ (⁯۴۶⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۴۷⁯)⁯ ذَوَاتَآ أَفۡنَانٍ۬ (⁯۴۸⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۴۹⁯)⁯ فِيہِمَا عَيۡنَانِ تَجۡرِيَانِ (⁯۵۰⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۵۱⁯)⁯ فِيہِمَا مِن كُلِّ فَـٰكِهَةٍ۬ زَوۡجَانِ (⁯۵۲⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۵۳⁯)⁯ مُتَّكِـِٔينَ عَلَىٰ فُرُشِۭ بَطَآٮِٕنُہَا مِنۡ إِسۡتَبۡرَقٍ۬ وَجَنَى ٱلۡجَنَّتَيۡنِ دَانٍ۬ (⁯۵۴⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۵۵⁯)⁯ فِيہِنَّ قَـٰصِرَٲتُ ٱلطَّرۡفِ لَمۡ يَطۡمِثۡہُنَّ إِنسٌ۬ قَبۡلَهُمۡ وَلَا جَآنٌّ۬ (⁯۵۶⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۵۷⁯)⁯ كَأَنَّہُنَّ ٱلۡيَاقُوتُ وَٱلۡمَرۡجَانُ (⁯۵۸⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۵۹⁯)⁯ هَلۡ جَزَآءُ ٱلۡإِحۡسَـٰنِ إِلَّا ٱلۡإِحۡسَـٰنُ (⁯۶۰⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۶۱⁯)⁯ وَمِن دُونِہِمَا جَنَّتَانِ (⁯۶۲⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۶۳⁯)⁯ مُدۡهَآمَّتَانِ (⁯۶۴⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۶۵⁯)⁯ فِيہِمَا عَيۡنَانِ نَضَّاخَتَانِ (⁯۶۶⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۶۷⁯)⁯ فِيہِمَا فَـٰكِهَةٌ۬ وَنَخۡلٌ۬ وَرُمَّانٌ۬ (⁯۶۸⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۶۹⁯)⁯ فِيہِنَّ خَيۡرَٲتٌ حِسَانٌ۬ (⁯۷۰⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۷۱⁯)⁯ حُورٌ۬ مَّقۡصُورَٲتٌ۬ فِى ٱلۡخِيَامِ (⁯۷۲⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۷۳⁯)⁯ لَمۡ يَطۡمِثۡہُنَّ إِنسٌ۬ قَبۡلَهُمۡ وَلَا جَآنٌّ۬ (⁯۷۴⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۷۵⁯)⁯ مُتَّكِـِٔينَ عَلَىٰ رَفۡرَفٍ خُضۡرٍ۬ وَعَبۡقَرِىٍّ حِسَانٍ۬ (⁯۷۶⁯)⁯ فَبِأَىِّ ءَالَآءِ رَبِّكُمَا تُكَذِّبَانِ (⁯۷۷⁯)⁯ تَبَـٰرَكَ ٱسۡمُ رَبِّكَ ذِى ٱلۡجَلَـٰلِ وَٱلۡإِكۡرَامِ (⁯۷۸⁯)";
+
+// Arabic-Indic digit map
+var ARDIG  = '٠١٢٣٤٥٦٧٨٩'; // U+0660-U+0669
+var ARDIG2 = '۰۱۲۳۴۵۶۷۸۹'; // U+06F0-U+06F9 (Extended Arabic-Indic)
+function arToNum(s) {
+  var n = 0;
+  for (var i = 0; i < s.length; i++) {
+    var d = ARDIG.indexOf(s[i]);
+    if (d < 0) d = ARDIG2.indexOf(s[i]);
+    if (d >= 0) n = n * 10 + d;
+  }
+  return n;
+}
+
+// ── Parse embedded text into ayah array ──────────────────────────────────────
+function parseAyahs(raw) {
+  var result = [];
+
+  // Bismillah is the first line (before the newline)
+  var nl = raw.indexOf('\n');
+  var bismillah = nl > 0 ? raw.substring(0, nl).replace(/﻿|​|⁯/g, '').trim() : '';
+  var body      = nl > 0 ? raw.substring(nl + 1) : raw;
+
+  if (bismillah) {
+    result.push({ num: null, label: 'Bismillah', text: bismillah });
+  }
+
+  // Match: TEXT (N) pairs
+  var re = /([\s\S]+?)\s*\([﻿⁯​]*([٠-٩۰-۹]+)[﻿⁯​]*\)[﻿⁯​]?/g;
+  var m;
+  while ((m = re.exec(body)) !== null) {
+    var text = m[1].replace(/﻿|​|⁯/g, '').trim();
+    if (!text) continue;
+    var num = arToNum(m[2]);
+    result.push({ num: num, label: 'Ayah ' + num, text: text });
+  }
+
+  return result;
+}
+
+var AYAHS = parseAyahs(RAW_SURAH);
+
+// ── State ─────────────────────────────────────────────────────────────────────
+var currentIdx      = 0;
+var isListening     = false;
+var advanceCooldown = false;
+var cooldownTimer   = null;
+var activeRec       = null;
+var restartTimer    = null;
+var watchdogTimer   = null;
+var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+// ── Normalise to bare consonants (bridges display text ↔ SR output) ──────────
+function norm(s) {
+  if (!s) return '';
+  return s
+    .replace(/[﻿⁯​]/g, '')        // zero-width / BOM chars
+    .replace(/ـٰ/g,  'ا')         // tatweel+superscript-alef = long ā vowel (Uthmani)
+    .replace(/ٰ/g,   'ا')         // bare superscript alef → alef
+    .replace(/[ً-ٯٟ]/g, '')       // tashkeel U+064B–U+066F, U+067F (excludes U+0670 already replaced)
+    .replace(/[ۖ-ۭ]/g,  '')       // Uthmani pause marks U+06D6–U+06ED
+    .replace(/[ࣰ-ࣿ]/g, '')        // Arabic Extended-A
+    .replace(/ـ/g,        '')      // tatweel
+    .replace(/[آأإٱ]/g,  'ا')
+    .replace(/ء/g,         '')
+    .replace(/ئ/g,         'ي')
+    .replace(/ؤ/g,         'و')
+    .replace(/ی/g,         'ي')
+    .replace(/ک/g,         'ك')
+    .replace(/ة/g,         'ه')
+    .replace(/ى/g,         'ي')
+    .replace(/\s+/g, ' ').trim();
+}
+
+// ── Build match keys ──────────────────────────────────────────────────────────
+function buildKeys(text) {
+  var words  = norm(text).split(' ');
+  var minLen = words.length <= 3 ? 2 : 3;
+  var seen = {}, keys = [];
+  words.forEach(function(w) {
+    if (w.length >= minLen && !seen[w]) { seen[w] = true; keys.push(w); }
+  });
+  return keys;
+}
+
+// After building, strip words shared with immediate neighbours
+function deduplicateNeighbours() {
+  AYAHS.forEach(function(a, i) {
+    a.keys = buildKeys(a.text);
+    var prev = i > 0               ? new Set(AYAHS[i-1].keys || []) : new Set();
+    var next = i < AYAHS.length-1  ? new Set(AYAHS[i+1].keys || []) : new Set();
+    var uniq = a.keys.filter(function(w) { return !prev.has(w) && !next.has(w); });
+    a.matchKeys = uniq.length ? uniq : a.keys;
+  });
+}
+// Build keys now (keys needed before dedup, so two-pass)
+AYAHS.forEach(function(a) { a.keys = buildKeys(a.text); });
+deduplicateNeighbours();
+
+document.getElementById('progressTotal').textContent = AYAHS.length;
+
+// ── Score ─────────────────────────────────────────────────────────────────────
+// Check how many heard words appear in the ayah text.
+// Required hits are based on the AYAH's word count (capped at 4):
+//   1-word ayah → need 1 hit
+//   2-word ayah → need 2 hits
+//   3-word ayah → need 3 hits
+//   4+ word ayah → need 4 hits
+// Score = hits / required  →  1.0 when all required words matched.
+function scoreMatch(recNorm, idx) {
+  var ayahNorm = norm(AYAHS[idx].text);
+  var ayahWords = ayahNorm.split(' ').filter(function(w) { return w.length >= 3; });
+  var required  = Math.min(ayahWords.length, 4);   // cap at 4 words needed
+  if (required === 0) return 0;
+
+  var heardWords = recNorm.split(' ').filter(function(w) { return w.length >= 3; });
+  if (heardWords.length === 0) return 0;
+
+  var hits = 0;
+  heardWords.forEach(function(w) {
+    if (hits >= required) return;          // already satisfied
+    // 1. Direct substring match inside ayah
+    if (ayahNorm.indexOf(w) !== -1) { hits++; return; }
+    // 2. Without leading waw (SR often drops the conjunction)
+    var noWaw = w.replace(/^و/, '');
+    if (noWaw.length >= 3 && ayahNorm.indexOf(noWaw) !== -1) { hits++; return; }
+    // 3. Alef-insensitive (Uthmani ـٰ vs standard alef difference)
+    var wNoAlef = w.replace(/ا/g, '');
+    if (wNoAlef.length >= 3 && ayahNorm.replace(/ا/g, '').indexOf(wNoAlef) !== -1) { hits++; return; }
+  });
+
+  return hits / required;
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderStage() {
+  var stage = document.getElementById('stage');
+  stage.innerHTML = '';
+  var idx = Math.min(currentIdx, AYAHS.length - 1);
+  stage.appendChild(makeCard(idx, 'current'));
+  document.getElementById('progressNum').textContent = AYAHS[idx].label || (idx + 1);
+}
+
+function makeCard(idx, role) {
+  var a   = AYAHS[idx];
+  var div = document.createElement('div');
+  div.className = 'ayah-block ' + role;
+  var label = a.num !== null
+    ? 'Surah Ar-Rahman &middot; Ayah ' + a.num + ' / 78'
+    : 'Surah Ar-Rahman &middot; Bismillah';
+  div.innerHTML =
+    '<div class="ayah-text">' + a.text + '</div>' +
+    '<span class="ayah-num">' + label + '</span>';
+  if (role === 'current') {
+    div.style.cursor = 'pointer';
+    div.title = 'Tap to advance manually';
+    div.addEventListener('click', function() { if (!advanceCooldown) advanceAyah(); });
+  }
+  return div;
+}
+
+// ── Advance ───────────────────────────────────────────────────────────────────
+function advanceAyah() {
+  advanceCooldown = true;
+  clearTimeout(cooldownTimer);
+  cooldownTimer = setTimeout(function() { advanceCooldown = false; }, 800);
+
+  document.getElementById('heardText').textContent  = '';
+  document.getElementById('matchScore').textContent = '';
+
+  // Kill current SR session — clears accumulated transcript so old words
+  // cannot bleed into the next ayah's scoring
+  if (isListening && activeRec) {
+    activeRec.onend   = null;
+    activeRec.onerror = null;
+    try { activeRec.abort(); } catch(e) {}
+    activeRec = null;
+    clearTimeout(restartTimer);
+    clearTimeout(watchdogTimer);
+    restartTimer = setTimeout(startFreshSession, 200);
+  }
+
+  if (currentIdx >= AYAHS.length - 1) {
+    renderStage();
+    setStatus('Complete!');
+    setTimeout(function() { document.getElementById('doneOverlay').classList.add('show'); }, 500);
+    return;
+  }
+  currentIdx++;
+  renderStage();
+  setStatus('Listening...');
+}
+
+// ── Watchdog — restart SR if it goes silent while listening ───────────────────
+function resetWatchdog() {
+  clearTimeout(watchdogTimer);
+  if (!isListening) return;
+  // Ayah 9 (AYAHS[9]) gets extra listen time — it has several unique long words
+  var delay = (currentIdx === 9) ? 12000 : 5000;
+  watchdogTimer = setTimeout(function() {
+    if (isListening) { setStatus('Restarting...'); startFreshSession(); }
+  }, delay);
+}
+
+// ── Speech Recognition — always a fresh instance per session ──────────────────
+function startFreshSession() {
+  if (!isListening || !SR) return;
+
+  clearTimeout(watchdogTimer);
+
+  if (activeRec) {
+    activeRec.onend   = null;
+    activeRec.onerror = null;
+    try { activeRec.abort(); } catch(e) {}
+    activeRec = null;
+  }
+
+  var rec = new SR();
+  rec.lang            = 'ar-SA';
+  rec.continuous      = true;
+  rec.interimResults  = true;
+  rec.maxAlternatives = 5;
+
+  rec.onstart = function() { setStatus('Listening...'); resetWatchdog(); };
+
+  rec.onresult = function(event) {
+    resetWatchdog();
+    if (advanceCooldown || currentIdx >= AYAHS.length) return;
+
+    // Only score the LATEST result segment — never the accumulated session history
+    var last = event.results[event.results.length - 1];
+    var hasFinal = last.isFinal;
+    var best = 0, bestText = '';
+    for (var j = 0; j < last.length; j++) {
+      var t = norm(last[j].transcript);
+      var s = scoreMatch(t, currentIdx);
+      if (s > best) { best = s; bestText = last[j].transcript; }
+    }
+
+    document.getElementById('heardText').textContent  = bestText;
+    document.getElementById('matchScore').textContent = best > 0 ? Math.round(best * 100) + '%' : '';
+
+    // 75% of required words must match (final result), or 100% (interim — very confident)
+    var threshold = hasFinal ? 0.75 : 1.0;
+    if (best >= threshold) advanceAyah();
+  };
+
+  rec.onerror = function(e) {
+    if (e.error === 'not-allowed') {
+      isListening = false; updateBtn();
+      document.getElementById('permModal').classList.add('show');
+      return;
+    }
+    if (e.error === 'no-speech') {
+      setStatus('Listening... (silence)');
+      resetWatchdog();
+      return;
+    }
+    // Other errors: restart fresh
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(startFreshSession, 400);
+  };
+
+  rec.onend = function() {
+    clearTimeout(watchdogTimer);
+    if (isListening) {
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(startFreshSession, 150);
+    } else {
+      setStatus('Paused');
+      updateBtn();
+    }
+  };
+
+  activeRec = rec;
+  try {
+    rec.start();
+    resetWatchdog();
+  } catch(e) {
+    clearTimeout(restartTimer);
+    restartTimer = setTimeout(startFreshSession, 500);
+  }
+}
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+function toggleListening() {
+  if (!SR) { alert('Please use Chrome or Edge.'); return; }
+  if (isListening) {
+    isListening = false;
+    clearTimeout(restartTimer);
+    if (activeRec) { activeRec.onend = null; try { activeRec.stop(); } catch(e) {} activeRec = null; }
+    setStatus('Paused'); updateBtn();
+  } else {
+    isListening = true;
+    updateBtn();
+    startFreshSession();
+  }
+}
+
+function resetAll() {
+  isListening = false;
+  clearTimeout(restartTimer); clearTimeout(cooldownTimer);
+  if (activeRec) { activeRec.onend = null; try { activeRec.abort(); } catch(e) {} activeRec = null; }
+  currentIdx = 0; advanceCooldown = false;
+  updateBtn(); setStatus('Ready');
+  document.getElementById('heardText').textContent  = '';
+  document.getElementById('matchScore').textContent = '';
+  document.getElementById('doneOverlay').classList.remove('show');
+  renderStage();
+}
+
+function setStatus(msg) { /* status suppressed — clean screen */ }
+function updateBtn() {
+  document.getElementById('micDot').classList.toggle('on', isListening);
+}
+
+// ── Manual navigation ─────────────────────────────────────────────────────────
+function goToNext() {
+  if (currentIdx < AYAHS.length - 1) { currentIdx++; renderStage(); resetAdvance(); }
+}
+function goToPrev() {
+  if (currentIdx > 0) { currentIdx--; renderStage(); resetAdvance(); }
+}
+function goToIdx(idx) {
+  if (idx >= 0 && idx < AYAHS.length) { currentIdx = idx; renderStage(); resetAdvance(); }
+}
+function resetAdvance() {
+  advanceCooldown = false;
+  clearTimeout(cooldownTimer);
+  document.getElementById('heardText').textContent  = '';
+  document.getElementById('matchScore').textContent = '';
+  document.getElementById('doneOverlay').classList.remove('show');
+}
+
+// ── Number-jump overlay ───────────────────────────────────────────────────────
+var jumpBuffer = '';
+var jumpTimeout = null;
+
+function showJump(digit) {
+  jumpBuffer += digit;
+  clearTimeout(jumpTimeout);
+  var box = document.getElementById('jumpBox');
+  var disp = document.getElementById('jumpDisplay');
+  box.style.display = 'block';
+  disp.textContent = jumpBuffer || '_';
+  // Auto-commit after 1.5 s of no new digit
+  jumpTimeout = setTimeout(commitJump, 1500);
+}
+function commitJump() {
+  var box = document.getElementById('jumpBox');
+  box.style.display = 'none';
+  var num = parseInt(jumpBuffer, 10);
+  jumpBuffer = '';
+  if (isNaN(num)) return;
+  // 0 → Bismillah (idx 0); 1-78 → ayah number (idx = num in AYAHS array since idx 1 = ayah 1)
+  var target = AYAHS.findIndex(function(a) { return a.num === num; });
+  if (num === 0) target = 0;
+  if (target >= 0) goToIdx(target);
+}
+function cancelJump() {
+  clearTimeout(jumpTimeout);
+  jumpBuffer = '';
+  document.getElementById('jumpBox').style.display = 'none';
+}
+
+// ── Keyboard shortcuts ────────────────────────────────────────────────────────
+document.addEventListener('keydown', function(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  var jumpOpen = document.getElementById('jumpBox').style.display !== 'none';
+
+  // Number keys 0-9 → jump overlay
+  if (e.key >= '0' && e.key <= '9') { e.preventDefault(); showJump(e.key); return; }
+
+  // Enter → commit jump
+  if (e.key === 'Enter') { if (jumpOpen) { commitJump(); return; } }
+
+  // Escape → cancel jump
+  if (e.key === 'Escape') { cancelJump(); return; }
+
+  // Space or → ↓ → next verse
+  if (e.key === ' ' || e.key === 'Spacebar') { e.preventDefault(); goToNext(); return; }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); goToNext(); return; }
+
+  // ← ↑ → prev verse
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); goToPrev(); return; }
+
+  // L → toggle listening
+  if (e.key === 'l' || e.key === 'L') { toggleListening(); return; }
+
+  // R → reset
+  if (e.key === 'r' || e.key === 'R') { resetAll(); return; }
+});
+
+// Fade out the hint after 5 s
+setTimeout(function() {
+  var h = document.getElementById('hint');
+  if (h) h.style.opacity = '0';
+}, 5000);
+
+renderStage();
+</script>
+</body>
+</html>
